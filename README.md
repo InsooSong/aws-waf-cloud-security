@@ -1,8 +1,10 @@
-# AWS WAF & Cloud Security Fundamentals
+# AWS WAF and Cloud Security
 
-> ☁️ This repository documents my study of cloud security fundamentals and AWS WAF, with a focus on understanding how cloud security controls work together to protect modern web applications.
+> This repository documents my study of AWS WAF and its role in cloud and application security.
 
-The goal of this repository is to build practical knowledge of cloud security architecture, shared responsibility, identity and access management, network security, web application protection, monitoring, and AWS WAF operations.
+The goal of this repository is to understand how AWS WAF protects web applications, how WAF controls interact with other AWS security layers, and how rules can be deployed, monitored, investigated, and tuned safely in real-world environments.
+
+This repository also covers selected cloud security fundamentals that provide context for AWS WAF, including shared responsibility, IAM, network security, defense in depth, logging, and incident response.
 
 ---
 
@@ -15,8 +17,10 @@ The goal of this repository is to build practical knowledge of cloud security ar
 - Learn how network and application-layer security controls differ.
 - Understand the architecture and core concepts of AWS WAF.
 - Learn how Web ACLs, rules, rule groups, and rate-based rules work.
+- Understand rule evaluation and terminating actions.
 - Understand AWS WAF monitoring and logging.
 - Learn how to safely introduce and tune WAF rules.
+- Understand how AWS WAF supports investigation and incident response.
 - Build a foundation for practical Cloud Security engineering.
 
 ---
@@ -261,11 +265,13 @@ Important IAM concepts include:
 
 ## User
 
-Represents an identity that can interact with AWS.
+Represents an IAM identity with long-term credentials.
+
+IAM users may be required in some scenarios, but workforce access should generally prefer temporary credentials and federation where appropriate.
 
 ## Group
 
-Allows permissions to be managed for multiple users.
+Allows permissions to be managed for multiple IAM users.
 
 ## Policy
 
@@ -280,7 +286,7 @@ Condition
 
 ## Role
 
-Provides assumable permissions and is commonly used for workloads and temporary access.
+Represents an assumable identity that provides temporary credentials and is commonly used for workloads, AWS services, and federated access.
 
 ---
 
@@ -414,6 +420,13 @@ Application
 
 AWS WAF evaluates web requests using rules defined in a Web ACL.
 
+AWS WAF can be associated with supported AWS resources such as:
+
+- Amazon CloudFront distributions
+- Application Load Balancers
+- Amazon API Gateway REST APIs
+- AWS AppSync GraphQL APIs
+
 It can help identify and control unwanted application-layer traffic such as:
 
 - SQL injection patterns
@@ -458,16 +471,16 @@ Important Web ACL concepts include:
 
 AWS WAF uses **Web ACL Capacity Units (WCU)** to represent the computational resources required to process rules.
 
-More complex rules consume more WCU.
+Different rule statements and transformations have different WCU requirements.
 
 ```text
 Simple Rule
     ↓
-Lower WCU
+Lower WCU Requirement
 
-Complex Rule / Rule Group
+More Complex Statement
     ↓
-Higher WCU
+Higher WCU Requirement
 ```
 
 Current AWS WAF Web ACLs can use up to **5,000 WCUs**.
@@ -549,7 +562,7 @@ Managed rules provide a useful security baseline, but they still require testing
 
 # 16. Rate-Based Rules
 
-Rate-based rules detect request volumes that exceed a configured threshold.
+Rate-based rules count and rate limit requests when traffic for an aggregation instance exceeds a configured threshold.
 
 A simplified flow is:
 
@@ -595,6 +608,8 @@ Rate-based rules can help mitigate:
 
 Thresholds should be based on observed application traffic rather than arbitrary values.
 
+Rate-based rules are designed for traffic control and abuse mitigation rather than precise request-quota enforcement.
+
 ---
 
 # 17. Rule Actions
@@ -613,7 +628,7 @@ Blocks the matching request.
 
 Records the match without blocking the request.
 
-This is extremely useful for testing new rules.
+This is especially useful when evaluating and tuning new rules.
 
 ## CAPTCHA
 
@@ -623,11 +638,25 @@ Requires CAPTCHA verification under the configured conditions.
 
 Uses a challenge mechanism to help distinguish valid clients from certain automated traffic.
 
+## Evaluation Behavior
+
+| Action | Evaluation Behavior |
+| ------ | ------------------- |
+| Allow | Terminating |
+| Block | Terminating |
+| Count | Non-terminating |
+| CAPTCHA | Depends on token state |
+| Challenge | Depends on token state |
+
+Understanding whether an action terminates rule evaluation is important when designing rule priorities.
+
 ---
 
 # 18. Rule Evaluation and Priority
 
 Rule priority is an important part of AWS WAF design.
+
+AWS WAF evaluates rules from the **lowest numeric priority value to the highest**.
 
 For example:
 
@@ -655,7 +684,7 @@ Rule design should therefore consider both:
 What does the rule detect?
 ```
 
-and
+and:
 
 ```text
 When is the rule evaluated?
@@ -707,7 +736,7 @@ Metrics help identify changes in traffic and security-rule activity.
 
 ## AWS WAF Logs
 
-Full WAF traffic logs provide request-level information that can support:
+Full AWS WAF traffic logs provide request-level information that can support:
 
 - Security investigations
 - Attack-pattern analysis
@@ -719,6 +748,8 @@ AWS WAF logging can send logs to:
 - Amazon CloudWatch Logs
 - Amazon S3
 - Amazon Data Firehose
+
+WAF logging should also consider data minimization and protection because request logs can contain sensitive headers, query strings, or other application data.
 
 ## Sampled Requests
 
@@ -768,25 +799,23 @@ WAF operation is therefore a continuous security process rather than a one-time 
 
 AWS WAF rate-based rules can help control high-volume HTTP requests at the application layer.
 
-However, DDoS defense should use a layered architecture.
+However, DDoS defense should use multiple complementary security controls.
 
 ```text
-Internet
-   │
-   ▼
-AWS Shield
-   │
-   ▼
-CloudFront
-   │
-   ▼
+DDoS Protection
+AWS Shield / Shield Advanced
+          +
+Application-Layer Filtering
 AWS WAF
-   │
-   ▼
-Application
+          ↓
+Protected Application
 ```
 
-AWS WAF is particularly useful for Layer 7 request inspection and filtering, while other AWS security services provide complementary protections.
+AWS Shield Standard provides baseline DDoS protection for supported AWS services.
+
+AWS Shield Advanced provides additional detection, response, and protection capabilities for subscribed resources and can integrate with AWS WAF for application-layer protection.
+
+AWS WAF is particularly useful for Layer 7 request inspection and filtering.
 
 ---
 
@@ -827,6 +856,10 @@ The application should still implement secure:
 - Cryptography
 - Error handling
 
+### Related Study
+
+For additional notes on application security risks and mitigation strategies, see my [OWASP Top 10 2025](https://github.com/InsooSong/owasp-top-10-2025) repository.
+
 ---
 
 # 24. Cloud Security Incident Response
@@ -856,6 +889,10 @@ AWS WAF logs can contribute evidence such as:
 - Applied WAF actions
 
 These data can help security teams investigate suspicious web activity.
+
+AWS WAF logs should be correlated with application, access, authentication, and other cloud security logs when investigating an incident.
+
+A WAF event alone does not always provide enough context to determine whether activity represents a successful attack or a security incident.
 
 ---
 
@@ -995,15 +1032,18 @@ Review the effect of the mitigation and adjust as necessary.
 - Cloud security follows a shared responsibility model.
 - Moving workloads to the cloud does not remove customer security responsibility.
 - IAM and least privilege are fundamental cloud security controls.
+- Temporary credentials and roles are generally preferable to unnecessary long-term credentials.
 - Network controls and application-layer controls protect different parts of the architecture.
 - AWS WAF protects web applications by inspecting HTTP/HTTPS requests.
 - Web ACLs organize AWS WAF rules and rule groups.
 - Rule priority and terminating actions affect request evaluation.
 - AWS Managed Rules provide a useful baseline but still require testing and tuning.
-- Rate-based rules can control excessive application-layer requests.
+- Rate-based rules can help control abusive application-layer traffic.
+- Rate-based rules should not be treated as precise request-quota mechanisms.
 - New WAF rules should be tested using Count before enforcing Block when appropriate.
 - Logging and monitoring are essential for effective WAF operations.
 - False-positive management is a core WAF operational skill.
+- WAF logs should be correlated with other security data during investigation.
 - AWS WAF should be combined with IAM, network controls, application security, encryption, monitoring, and incident response.
 - Security is a continuous operational process rather than a one-time configuration.
 
@@ -1011,24 +1051,23 @@ Review the effect of the mitigation and adjust as necessary.
 
 # 28. Future Hands-on Labs
 
-This repository will later be expanded with practical AWS WAF labs.
+This repository will gradually include practical AWS WAF exercises such as:
 
-Planned exercises include:
-
-- Create a Web ACL
-- Associate a Web ACL with a protected resource
-- Configure AWS Managed Rules
-- Test managed rules using Count
-- Create an IP Set
-- Create a custom rule
-- Create a rate-based rule
-- Configure rule priorities
-- Test legitimate and suspicious HTTP requests
-- Enable AWS WAF logging
-- Analyze WAF logs
-- Investigate false positives
-- Tune WAF rules
-- Create CloudWatch monitoring and alerts
+- [ ] Create a Web ACL
+- [ ] Associate a Web ACL with a protected resource
+- [ ] Configure AWS Managed Rules
+- [ ] Test managed rules using Count
+- [ ] Create an IP Set
+- [ ] Create a custom rule
+- [ ] Create a rate-based rule
+- [ ] Configure rule priorities
+- [ ] Test legitimate and suspicious HTTP requests
+- [ ] Enable AWS WAF logging
+- [ ] Configure log filtering and redaction
+- [ ] Analyze AWS WAF logs
+- [ ] Investigate false positives
+- [ ] Tune AWS WAF rules
+- [ ] Create CloudWatch monitoring and alerts
 
 Future infrastructure-as-code exercises may include:
 
@@ -1064,16 +1103,20 @@ Tune
 Automate
 ```
 
+As practical labs are completed, they will be added with separate documentation and reproducible steps.
+
 ---
 
 # References
 
-- AWS WAF Developer Guide
-- AWS Shared Responsibility Model
-- AWS IAM Documentation
-- AWS Well-Architected Framework — Security Pillar
-- AWS Managed Rules Documentation
-- OWASP Application Security Resources
+- [AWS WAF Developer Guide](https://docs.aws.amazon.com/waf/latest/developerguide/)
+- [AWS WAF Web ACL Capacity Units](https://docs.aws.amazon.com/waf/latest/developerguide/aws-waf-capacity-units.html)
+- [AWS WAF Rate-Based Rules](https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statement-type-rate-based.html)
+- [AWS WAF Rule Actions](https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-action.html)
+- [AWS Shared Responsibility Model](https://aws.amazon.com/compliance/shared-responsibility-model/)
+- [AWS IAM Documentation](https://docs.aws.amazon.com/iam/)
+- [AWS Well-Architected Framework — Security Pillar](https://docs.aws.amazon.com/wellarchitected/latest/security-pillar/)
+- [OWASP Application Security Resources](https://owasp.org/)
 
 ---
 
